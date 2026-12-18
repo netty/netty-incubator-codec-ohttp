@@ -25,6 +25,7 @@
 #include <openssl/hpke.h>
 #include <openssl/aead.h>
 #include <openssl/hkdf.h>
+#include <openssl/mem.h>
 
 // Add define if NETTY_OHTTP_HPKE_BORINGSSL_BUILD_STATIC is defined so it is picked up in netty_jni_util.c
 #ifdef NETTY_OHTTP_HPKE_BORINGSSL_BUILD_STATIC
@@ -87,6 +88,14 @@ static void native_bytes_free(native_bytes* bytes) {
     }
     bytes->data = NULL;
     bytes->len = 0;
+}
+
+// Same as native_bytes_free(...) but zeroes the memory first. Use this for everything that contains secret material.
+static void native_bytes_cleanse_and_free(native_bytes* bytes) {
+    if (bytes->data != NULL) {
+        OPENSSL_cleanse(bytes->data, bytes->len);
+    }
+    native_bytes_free(bytes);
 }
 
 // Copy the content of the byte[] into bytes. Returns 1 on success and 0 on failure, in which case an exception may be
@@ -224,7 +233,7 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_setup_
 cleanup:
     native_bytes_free(&peer_public_key);
     native_bytes_free(&info);
-    native_bytes_free(&seed);
+    native_bytes_cleanse_and_free(&seed);
     return result;
 }
 
@@ -293,7 +302,7 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_export
 
 cleanup:
     native_bytes_free(&context);
-    native_bytes_free(&out);
+    native_bytes_cleanse_and_free(&out);
     return result;
 }
 
@@ -338,7 +347,7 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_init(JNIEnv*
     result = EVP_HPKE_KEY_init((EVP_HPKE_KEY *) key, (const EVP_HPKE_KEM *) kem, priv_key.data, priv_key.len);
 
 cleanup:
-    native_bytes_free(&priv_key);
+    native_bytes_cleanse_and_free(&priv_key);
     return (jint) result;
 }
 
@@ -355,7 +364,9 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_privat
     size_t out_len = 0;
 
     int result = EVP_HPKE_KEY_private_key((const EVP_HPKE_KEY *) key, (uint8_t *) out, &out_len, EVP_HPKE_MAX_PRIVATE_KEY_LENGTH);
-    return to_byte_array(env, result, (const uint8_t *) out, out_len);
+    jbyteArray array = to_byte_array(env, result, (const uint8_t *) out, out_len);
+    OPENSSL_cleanse(out, sizeof(out));
+    return array;
 }
 
 static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEM_public_key_len(JNIEnv* env, jclass clazz, jlong kem) {
@@ -390,7 +401,7 @@ static jlong netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_CTX_new(JNIEnv*
     ctx = EVP_AEAD_CTX_new((const EVP_AEAD *) aead, key.data, key.len, (size_t) tag_len);
 
 cleanup:
-    native_bytes_free(&key);
+    native_bytes_cleanse_and_free(&key);
     if (ctx == NULL) {
         return -1;
     }
@@ -453,8 +464,9 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_HKDF_extract(JNIEnv
     result = to_byte_array(env, res, (const uint8_t *) out_key, out_len);
 
 cleanup:
-    native_bytes_free(&secret);
+    native_bytes_cleanse_and_free(&secret);
     native_bytes_free(&salt);
+    OPENSSL_cleanse(out_key, sizeof(out_key));
     return result;
 }
 
@@ -478,9 +490,9 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_HKDF_expand(JNIEnv*
     result = to_byte_array(env, res, out.data, out.len);
 
 cleanup:
-    native_bytes_free(&prk);
+    native_bytes_cleanse_and_free(&prk);
     native_bytes_free(&info);
-    native_bytes_free(&out);
+    native_bytes_cleanse_and_free(&out);
     return result;
 }
 // JNI Registered Methods End
