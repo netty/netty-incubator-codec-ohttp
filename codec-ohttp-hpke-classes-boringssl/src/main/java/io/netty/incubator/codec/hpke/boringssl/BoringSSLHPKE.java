@@ -27,7 +27,7 @@ public final class BoringSSLHPKE {
 
         try {
             long key = BoringSSL.EVP_HPKE_KEY_new();
-            BoringSSL.EVP_HPKE_KEY_cleanup_and_free(key);
+            BoringSSL.EVP_HPKE_KEY_free_if_valid(key);
         } catch (Throwable error) {
             cause = error;
         }

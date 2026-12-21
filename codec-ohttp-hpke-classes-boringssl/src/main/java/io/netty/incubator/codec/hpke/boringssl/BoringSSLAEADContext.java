@@ -72,7 +72,7 @@ final class BoringSSLAEADContext extends BoringSSLCryptoContext implements AEADC
     @Override
     protected void destroyCtx(long ctx) {
         nonce.destroy();
-        BoringSSL.EVP_AEAD_CTX_cleanup_and_free(ctx);
+        BoringSSL.EVP_AEAD_CTX_free_if_valid(ctx);
     }
 
     @Override

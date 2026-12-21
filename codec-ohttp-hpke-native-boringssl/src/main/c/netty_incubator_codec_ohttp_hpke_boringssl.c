@@ -161,10 +161,6 @@ static jlong netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_new(JNIEnv*
     return (jlong) ctx;
 }
 
-static void netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_cleanup(JNIEnv* env, jclass clazz, jlong ctx) {
-    EVP_HPKE_CTX_cleanup((EVP_HPKE_CTX *) ctx);
-}
-
 static void netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_free(JNIEnv* env, jclass clazz, jlong ctx) {
     EVP_HPKE_CTX_free((EVP_HPKE_CTX *) ctx);
 }
@@ -318,10 +314,6 @@ static void netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_free(JNIEnv*
     EVP_HPKE_KEY_free((EVP_HPKE_KEY *) key);
 }
 
-static void netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_cleanup(JNIEnv* env, jclass clazz, jlong key) {
-    EVP_HPKE_KEY_cleanup((EVP_HPKE_KEY *) key);
-}
-
 static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_generate(JNIEnv* env, jclass clazz, jlong key, jlong kem) {
     return (jint) EVP_HPKE_KEY_generate((EVP_HPKE_KEY *) key, (const EVP_HPKE_KEM *) kem);
 }
@@ -395,10 +387,6 @@ cleanup:
         return -1;
     }
     return (jlong) ctx;
-}
-
-static void netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_CTX_cleanup(JNIEnv* env, jclass clazz, jlong ctx) {
-    EVP_AEAD_CTX_cleanup((EVP_AEAD_CTX *) ctx);
 }
 
 static void netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_CTX_free(JNIEnv* env, jclass clazz, jlong ctx) {
@@ -506,7 +494,6 @@ static const JNINativeMethod statically_referenced_fixed_method_table[] = {
 static const jint statically_referenced_fixed_method_table_size = sizeof(statically_referenced_fixed_method_table) / sizeof(statically_referenced_fixed_method_table[0]);
 static const JNINativeMethod fixed_method_table[] = {
   { "EVP_HPKE_CTX_new", "()J", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_new },
-  { "EVP_HPKE_CTX_cleanup", "(J)V", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_cleanup },
   { "EVP_HPKE_CTX_free", "(J)V", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_free },
   { "EVP_HPKE_CTX_setup_sender", "(JJJJ[B[B)[B", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_setup_sender },
   { "EVP_HPKE_CTX_setup_sender_with_seed_for_testing", "(JJJJ[B[B[B)[B", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_setup_sender_with_seed_for_testing },
@@ -517,7 +504,6 @@ static const JNINativeMethod fixed_method_table[] = {
   { "EVP_HPKE_CTX_kdf", "(J)J", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_kdf },
   { "EVP_HPKE_CTX_max_overhead", "(J)I", (void * ) netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_max_overhead },
   { "EVP_HPKE_KEY_new", "()J", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_new },
-  { "EVP_HPKE_KEY_cleanup", "(J)V", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_cleanup },
   { "EVP_HPKE_KEY_free", "(J)V", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_free },
   { "EVP_HPKE_KEY_generate", "(JJ)I", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_generate },
   { "EVP_HPKE_KEY_init", "(JJ[B)I", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_init },
@@ -531,7 +517,6 @@ static const JNINativeMethod fixed_method_table[] = {
   { "EVP_AEAD_max_overhead", "(J)I", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_max_overhead },
 
   { "EVP_AEAD_CTX_new", "(J[BI)J", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_CTX_new },
-  { "EVP_AEAD_CTX_cleanup", "(J)V", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_CTX_cleanup },
   { "EVP_AEAD_CTX_free", "(J)V", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_CTX_free },
   { "EVP_AEAD_CTX_seal", "(JJIJIJIJI)I", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_CTX_seal },
   { "EVP_AEAD_CTX_open", "(JJIJIJIJI)I", (void *) netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_CTX_open },

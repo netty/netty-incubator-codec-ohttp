@@ -60,6 +60,6 @@ class BoringSSLHPKEContext extends BoringSSLCryptoContext implements HPKEContext
 
     @Override
     protected final void destroyCtx(long ctx) {
-        BoringSSL.EVP_HPKE_CTX_cleanup_and_free(ctx);
+        BoringSSL.EVP_HPKE_CTX_free_if_valid(ctx);
     }
 }

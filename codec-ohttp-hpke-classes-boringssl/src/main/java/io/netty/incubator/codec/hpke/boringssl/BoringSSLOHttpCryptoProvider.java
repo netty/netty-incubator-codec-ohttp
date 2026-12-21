@@ -63,7 +63,7 @@ public final class BoringSSLOHttpCryptoProvider implements OHttpCryptoProvider {
             return aeadCtx;
         } finally {
             if (ctx != -1) {
-                BoringSSL.EVP_AEAD_CTX_cleanup_and_free(ctx);
+                BoringSSL.EVP_AEAD_CTX_free_if_valid(ctx);
             }
         }
     }
@@ -145,7 +145,7 @@ public final class BoringSSLOHttpCryptoProvider implements OHttpCryptoProvider {
             return hpkeCtx;
         } finally {
             if (ctx != -1) {
-                BoringSSL.EVP_HPKE_CTX_cleanup_and_free(ctx);
+                BoringSSL.EVP_HPKE_CTX_free_if_valid(ctx);
             }
         }
     }
@@ -192,10 +192,10 @@ public final class BoringSSLOHttpCryptoProvider implements OHttpCryptoProvider {
             return hpkeCtx;
         } finally {
             if (freeKey && key != -1) {
-                BoringSSL.EVP_HPKE_KEY_cleanup_and_free(key);
+                BoringSSL.EVP_HPKE_KEY_free_if_valid(key);
             }
             if (ctx != -1) {
-                BoringSSL.EVP_HPKE_CTX_cleanup_and_free(ctx);
+                BoringSSL.EVP_HPKE_CTX_free_if_valid(ctx);
             }
         }
     }
@@ -220,7 +220,7 @@ public final class BoringSSLOHttpCryptoProvider implements OHttpCryptoProvider {
             return pair;
         } finally {
             if (key != -1) {
-                BoringSSL.EVP_HPKE_KEY_cleanup_and_free(key);
+                BoringSSL.EVP_HPKE_KEY_free_if_valid(key);
             }
         }
     }
@@ -251,7 +251,7 @@ public final class BoringSSLOHttpCryptoProvider implements OHttpCryptoProvider {
             }
             return new BoringSSLAsymmetricCipherKeyPair(privateKeyBytes, publicKeyBytes);
         } finally {
-            BoringSSL.EVP_HPKE_KEY_cleanup_and_free(key);
+            BoringSSL.EVP_HPKE_KEY_free_if_valid(key);
         }
     }
 
