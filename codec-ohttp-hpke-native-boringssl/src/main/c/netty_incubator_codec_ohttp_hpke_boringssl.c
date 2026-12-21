@@ -49,6 +49,62 @@ static jbyteArray to_byte_array(JNIEnv* env, int result, const uint8_t* data, si
     return NULL;
 }
 
+// Almost all byte[] we handle are small (keys, nonces, info strings, ...). GetByteArrayElements(...) will malloc, copy
+// and free on HotSpot for each of them, so we copy into a buffer on the stack via GetByteArrayRegion(...) instead and
+// only fall back to the heap if the data does not fit.
+#define NATIVE_BYTES_STACK_SIZE 256
+
+typedef struct {
+    // data may point into stack, so the struct must not be copied.
+    uint8_t stack[NATIVE_BYTES_STACK_SIZE];
+    uint8_t* data;
+    size_t len;
+} native_bytes;
+
+static void native_bytes_init(native_bytes* bytes) {
+    bytes->data = NULL;
+    bytes->len = 0;
+}
+
+// Make room for len bytes. Returns 1 on success and 0 if the memory could not be allocated.
+static int native_bytes_alloc(native_bytes* bytes, size_t len) {
+    if (len <= NATIVE_BYTES_STACK_SIZE) {
+        bytes->data = bytes->stack;
+    } else {
+        bytes->data = (uint8_t*) malloc(len);
+        if (bytes->data == NULL) {
+            bytes->len = 0;
+            return 0;
+        }
+    }
+    bytes->len = len;
+    return 1;
+}
+
+static void native_bytes_free(native_bytes* bytes) {
+    if (bytes->data != NULL && bytes->data != bytes->stack) {
+        free(bytes->data);
+    }
+    bytes->data = NULL;
+    bytes->len = 0;
+}
+
+// Copy the content of the byte[] into bytes. Returns 1 on success and 0 on failure, in which case an exception may be
+// pending. Must be paired with native_bytes_free(...) even if this returns 0.
+static int native_bytes_load(JNIEnv* env, jbyteArray array, native_bytes* bytes) {
+    jsize len = (*env)->GetArrayLength(env, array);
+    if (!native_bytes_alloc(bytes, (size_t) len)) {
+        return 0;
+    }
+    if (len > 0) {
+        (*env)->GetByteArrayRegion(env, array, 0, len, (jbyte*) bytes->data);
+        if ((*env)->ExceptionCheck(env)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static jlong netty_incubator_codec_ohttp_hpke_boringssl_EVP_hpke_x25519_hkdf_sha256(JNIEnv* env, jclass clazz) {
     return (jlong) EVP_hpke_x25519_hkdf_sha256();
 }
@@ -118,33 +174,26 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_setup_
         jbyteArray peer_public_key_bytes, jbyteArray info_bytes) {
     uint8_t out_enc[EVP_HPKE_MAX_ENC_LENGTH];
     size_t out_enc_len = 0;
-    const uint8_t *peer_public_key = NULL;
-    const uint8_t *info = NULL;
+    native_bytes peer_public_key;
+    native_bytes info;
     jbyteArray result = NULL;
 
-    size_t peer_public_key_len = (size_t) (*env)->GetArrayLength(env, peer_public_key_bytes);
-    peer_public_key = (const uint8_t*) (*env)->GetByteArrayElements(env, peer_public_key_bytes, 0);
-    if (peer_public_key == NULL) {
-        goto cleanup;
-    }
-    size_t info_len = (size_t) (*env)->GetArrayLength(env, info_bytes);
-    info = (const uint8_t*) (*env)->GetByteArrayElements(env, info_bytes, 0);
-    if (info == NULL) {
+    native_bytes_init(&peer_public_key);
+    native_bytes_init(&info);
+
+    if (!native_bytes_load(env, peer_public_key_bytes, &peer_public_key) ||
+            !native_bytes_load(env, info_bytes, &info)) {
         goto cleanup;
     }
     int res = EVP_HPKE_CTX_setup_sender((EVP_HPKE_CTX *) ctx, (uint8_t *) out_enc, &out_enc_len, EVP_HPKE_MAX_ENC_LENGTH,
                                            (const EVP_HPKE_KEM *) kem, (const EVP_HPKE_KDF *) kdf,  (const EVP_HPKE_AEAD *) aead,
-                                           peer_public_key, peer_public_key_len, info, info_len);
+                                           peer_public_key.data, peer_public_key.len, info.data, info.len);
     result = to_byte_array(env, res, (const uint8_t *) out_enc, out_enc_len);
 
 cleanup:
-    if (peer_public_key != NULL) {
-        (*env)->ReleaseByteArrayElements(env, peer_public_key_bytes, (jbyte *) peer_public_key, JNI_ABORT);
-    }
-    if (info != NULL) {
-        (*env)->ReleaseByteArrayElements(env, info_bytes, (jbyte *) info, JNI_ABORT);
-    }
-    return  result;
+    native_bytes_free(&peer_public_key);
+    native_bytes_free(&info);
+    return result;
 }
 
 static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_setup_sender_with_seed_for_testing(
@@ -152,42 +201,30 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_setup_
         jbyteArray peer_public_key_bytes, jbyteArray info_bytes, jbyteArray seed_bytes) {
     uint8_t out_enc[EVP_HPKE_MAX_ENC_LENGTH];
     size_t out_enc_len = 0;
-    const uint8_t *peer_public_key = NULL;
-    const uint8_t *info = NULL;
-    const uint8_t *seed = NULL;
+    native_bytes peer_public_key;
+    native_bytes info;
+    native_bytes seed;
     jbyteArray result = NULL;
 
-    size_t peer_public_key_len = (size_t) (*env)->GetArrayLength(env, peer_public_key_bytes);
-    peer_public_key = (const uint8_t*) (*env)->GetByteArrayElements(env, peer_public_key_bytes, 0);
-    if (peer_public_key == NULL) {
-        goto cleanup;
-    }
-    size_t info_len = (size_t) (*env)->GetArrayLength(env, info_bytes);
-    info = (const uint8_t*) (*env)->GetByteArrayElements(env, info_bytes, 0);
-    if (info == NULL) {
-        goto cleanup;
-    }
-    size_t seed_len = (size_t) (*env)->GetArrayLength(env, seed_bytes);
-    seed = (const uint8_t*) (*env)->GetByteArrayElements(env, seed_bytes, 0);
-    if (seed == NULL) {
+    native_bytes_init(&peer_public_key);
+    native_bytes_init(&info);
+    native_bytes_init(&seed);
+
+    if (!native_bytes_load(env, peer_public_key_bytes, &peer_public_key) ||
+            !native_bytes_load(env, info_bytes, &info) ||
+            !native_bytes_load(env, seed_bytes, &seed)) {
         goto cleanup;
     }
     int res = EVP_HPKE_CTX_setup_sender_with_seed_for_testing((EVP_HPKE_CTX *) ctx,  (uint8_t *) out_enc, &out_enc_len, EVP_HPKE_MAX_ENC_LENGTH,
                                            (const EVP_HPKE_KEM *) kem, (const EVP_HPKE_KDF *) kdf,  (const EVP_HPKE_AEAD *) aead,
-                                           (const uint8_t *) peer_public_key, (size_t) peer_public_key_len, (const uint8_t *) info, (size_t) info_len,
-                                           (const uint8_t *) seed, (size_t) seed_len);
+                                           peer_public_key.data, peer_public_key.len, info.data, info.len,
+                                           seed.data, seed.len);
     result = to_byte_array(env, res, (const uint8_t *) out_enc, out_enc_len);
 
 cleanup:
-    if (peer_public_key != NULL) {
-        (*env)->ReleaseByteArrayElements(env, peer_public_key_bytes, (jbyte *) peer_public_key, JNI_ABORT);
-    }
-    if (info != NULL) {
-        (*env)->ReleaseByteArrayElements(env, info_bytes, (jbyte *) info, JNI_ABORT);
-    }
-    if (seed != NULL) {
-        (*env)->ReleaseByteArrayElements(env, seed_bytes, (jbyte *) seed, JNI_ABORT);
-    }
+    native_bytes_free(&peer_public_key);
+    native_bytes_free(&info);
+    native_bytes_free(&seed);
     return result;
 }
 
@@ -195,29 +232,23 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_setup_recipi
         JNIEnv* env, jclass clazz, jlong ctx, jlong key, jlong kdf,
                                                     jlong aead, jbyteArray enc_bytes,
                                                     jbyteArray info_bytes) {
-    const uint8_t *enc = NULL;
-    const uint8_t* info = NULL;
+    native_bytes enc;
+    native_bytes info;
     int result = -1;
-    size_t enc_len = (size_t) (*env)->GetArrayLength(env, enc_bytes);
-    enc = (const uint8_t*) (*env)->GetByteArrayElements(env, enc_bytes, 0);
-    if (enc == NULL) {
-        goto cleanup;
-    }
-    size_t info_len = (size_t) (*env)->GetArrayLength(env, info_bytes);
-    info = (const uint8_t*) (*env)->GetByteArrayElements(env, info_bytes, 0);
-    if (info == NULL) {
+
+    native_bytes_init(&enc);
+    native_bytes_init(&info);
+
+    if (!native_bytes_load(env, enc_bytes, &enc) ||
+            !native_bytes_load(env, info_bytes, &info)) {
         goto cleanup;
     }
     result = EVP_HPKE_CTX_setup_recipient((EVP_HPKE_CTX *) ctx, (const EVP_HPKE_KEY *) key, (const EVP_HPKE_KDF *)kdf,
-                                               (const EVP_HPKE_AEAD *) aead, enc, enc_len, info, info_len);
+                                               (const EVP_HPKE_AEAD *) aead, enc.data, enc.len, info.data, info.len);
 
 cleanup:
-    if (enc != NULL) {
-        (*env)->ReleaseByteArrayElements(env, enc_bytes, (jbyte *) enc, JNI_ABORT);
-    }
-    if (info != NULL) {
-        (*env)->ReleaseByteArrayElements(env, info_bytes, (jbyte *) info, JNI_ABORT);
-    }
+    native_bytes_free(&enc);
+    native_bytes_free(&info);
     return result;
 }
 
@@ -245,43 +276,25 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_seal(
 static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_export(
         JNIEnv* env, jclass clazz, jlong ctx,
         jint secret_len, jbyteArray context_array) {
-    size_t context_len = (size_t) (*env)->GetArrayLength(env, context_array);
-    const uint8_t *context = NULL;
-    uint8_t* out = NULL;
-    jbyteArray out_array = NULL;
-    int res = 0;
-    context = (const uint8_t*) (*env)->GetByteArrayElements(env, context_array, 0);
-    if (context == NULL) {
+    native_bytes context;
+    native_bytes out;
+    jbyteArray result = NULL;
+
+    native_bytes_init(&context);
+    native_bytes_init(&out);
+
+    if (secret_len < 0 ||
+            !native_bytes_load(env, context_array, &context) ||
+            !native_bytes_alloc(&out, (size_t) secret_len)) {
         goto cleanup;
     }
-    out_array = (*env)->NewByteArray(env, secret_len);
-    if (out_array == NULL) {
-        goto cleanup;
-    }
-    out = (uint8_t*) (*env)->GetByteArrayElements(env, out_array, NULL);
-    if (out == NULL) {
-        goto cleanup;
-    }
-    res = EVP_HPKE_CTX_export((const EVP_HPKE_CTX *) ctx, out, (size_t) secret_len, context, context_len);
+    int res = EVP_HPKE_CTX_export((const EVP_HPKE_CTX *) ctx, out.data, out.len, context.data, context.len);
+    result = to_byte_array(env, res, out.data, out.len);
 
 cleanup:
-    if (context != NULL) {
-        (*env)->ReleaseByteArrayElements(env, context_array, (jbyte *) context, JNI_ABORT);
-    }
-    if (out != NULL) {
-        int mode = JNI_ABORT;
-        if (res == 1) {
-            // Copy back changes
-            mode = 0;
-        }
-        (*env)->ReleaseByteArrayElements(env, out_array, (jbyte *) out, mode);
-    }
-    if (res != 1 && out_array != NULL) {
-        // Operation failed: discard the allocated array so the caller receives NULL.
-        (*env)->DeleteLocalRef(env, out_array);
-        out_array = NULL;
-    }
-    return out_array;
+    native_bytes_free(&context);
+    native_bytes_free(&out);
+    return result;
 }
 
 static jlong netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_kdf(JNIEnv* env, jclass clazz, jlong ctx) {
@@ -314,20 +327,18 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_generate(JNI
 }
 
 static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_init(JNIEnv* env, jclass clazz, jlong key, jlong kem, jbyteArray priv_key_array) {
-    size_t priv_key_len = (size_t)(*env)->GetArrayLength(env, priv_key_array);
-    const uint8_t *priv_key = NULL;
+    native_bytes priv_key;
     int result = -1;
 
-    priv_key = (const uint8_t*) (*env)->GetByteArrayElements(env, priv_key_array, 0);
-    if (priv_key == NULL) {
+    native_bytes_init(&priv_key);
+
+    if (!native_bytes_load(env, priv_key_array, &priv_key)) {
         goto cleanup;
     }
-    result = EVP_HPKE_KEY_init((EVP_HPKE_KEY *) key, (const EVP_HPKE_KEM *) kem, priv_key, priv_key_len);
+    result = EVP_HPKE_KEY_init((EVP_HPKE_KEY *) key, (const EVP_HPKE_KEM *) kem, priv_key.data, priv_key.len);
 
 cleanup:
-    if (priv_key != NULL) {
-        (*env)->ReleaseByteArrayElements(env, priv_key_array, (jbyte *) priv_key, JNI_ABORT);
-    }
+    native_bytes_free(&priv_key);
     return (jint) result;
 }
 
@@ -368,20 +379,18 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_max_overhead(JNI
 }
 
 static jlong netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_CTX_new(JNIEnv* env, jclass clazz, jlong aead, jbyteArray key_array, jint tag_len) {
-    size_t key_len = (size_t)(*env)->GetArrayLength(env, key_array);
-    const uint8_t *key = NULL;
+    native_bytes key;
     EVP_AEAD_CTX* ctx = NULL;
 
-    key = (const uint8_t*) (*env)->GetByteArrayElements(env, key_array, 0);
-    if (key == NULL) {
+    native_bytes_init(&key);
+
+    if (!native_bytes_load(env, key_array, &key)) {
         goto cleanup;
     }
-    ctx = EVP_AEAD_CTX_new((const EVP_AEAD *) aead, key, key_len, (size_t) tag_len);
+    ctx = EVP_AEAD_CTX_new((const EVP_AEAD *) aead, key.data, key.len, (size_t) tag_len);
 
 cleanup:
-    if (key != NULL) {
-        (*env)->ReleaseByteArrayElements(env, key_array, (jbyte *) key, JNI_ABORT);
-    }
+    native_bytes_free(&key);
     if (ctx == NULL) {
         return -1;
     }
@@ -429,80 +438,50 @@ static jlong netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KDF_hkdf_md(JNI
 static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_HKDF_extract(JNIEnv* env, jclass clazz, jlong digest, jbyteArray secret_array, jbyteArray salt_array) {
     uint8_t out_key[EVP_MAX_MD_SIZE];
     size_t out_len = 0;
-    const uint8_t *secret = NULL;
-    const uint8_t *salt = NULL;
+    native_bytes secret;
+    native_bytes salt;
     jbyteArray result = NULL;
 
-    size_t secret_len = (size_t)(*env)->GetArrayLength(env, secret_array);
-    secret = (const uint8_t*) (*env)->GetByteArrayElements(env, secret_array, 0);
-    if (secret == NULL) {
+    native_bytes_init(&secret);
+    native_bytes_init(&salt);
+
+    if (!native_bytes_load(env, secret_array, &secret) ||
+            !native_bytes_load(env, salt_array, &salt)) {
         goto cleanup;
     }
-    size_t salt_len = (size_t)(*env)->GetArrayLength(env, salt_array);
-    salt = (const uint8_t*) (*env)->GetByteArrayElements(env, salt_array, 0);
-    if (salt == NULL) {
-        goto cleanup;
-    }
-    int res = HKDF_extract(out_key, &out_len, (const EVP_MD *) digest, secret, secret_len, salt, salt_len);
+    int res = HKDF_extract(out_key, &out_len, (const EVP_MD *) digest, secret.data, secret.len, salt.data, salt.len);
     result = to_byte_array(env, res, (const uint8_t *) out_key, out_len);
 
 cleanup:
-    if (secret != NULL) {
-        (*env)->ReleaseByteArrayElements(env, secret_array, (jbyte *) secret, JNI_ABORT);
-    }
-    if (salt != NULL) {
-        (*env)->ReleaseByteArrayElements(env, salt_array, (jbyte *) salt, JNI_ABORT);
-    }
+    native_bytes_free(&secret);
+    native_bytes_free(&salt);
     return result;
 }
 
 static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_HKDF_expand(JNIEnv* env, jclass clazz, jlong digest, jint out_len, jbyteArray prk_array, jbyteArray info_array) {
-    size_t prk_len = (size_t) (*env)->GetArrayLength(env, prk_array);
-    const uint8_t *prk = NULL;
-    const uint8_t *info = NULL;
-    jbyteArray out_array  = NULL;
-    uint8_t* out = NULL;
-    int result = 0;
-    prk = (const uint8_t*) (*env)->GetByteArrayElements(env, prk_array, 0);
-    if (prk == NULL) {
+    native_bytes prk;
+    native_bytes info;
+    native_bytes out;
+    jbyteArray result = NULL;
+
+    native_bytes_init(&prk);
+    native_bytes_init(&info);
+    native_bytes_init(&out);
+
+    if (out_len < 0 ||
+            !native_bytes_load(env, prk_array, &prk) ||
+            !native_bytes_load(env, info_array, &info) ||
+            !native_bytes_alloc(&out, (size_t) out_len)) {
         goto cleanup;
     }
-    size_t info_len = (size_t) (*env)->GetArrayLength(env, info_array);
-    info = (const uint8_t*) (*env)->GetByteArrayElements(env, info_array, 0);
-    if (info == NULL) {
-        goto cleanup;
-    }
-    out_array = (*env)->NewByteArray(env, out_len);
-    if (out_array == NULL) {
-        goto cleanup;
-    }
-    out = (uint8_t*) (*env)->GetByteArrayElements(env, out_array, NULL);
-    if (out == NULL) {
-        goto cleanup;
-    }
-    result = HKDF_expand(out, out_len, (const EVP_MD *) digest, prk, prk_len, info, info_len);
+    int res = HKDF_expand(out.data, out.len, (const EVP_MD *) digest, prk.data, prk.len, info.data, info.len);
+    result = to_byte_array(env, res, out.data, out.len);
 
 cleanup:
-    if (prk != NULL) {
-        (*env)->ReleaseByteArrayElements(env, prk_array, (jbyte *) prk, JNI_ABORT);
-    }
-    if (info != NULL) {
-        (*env)->ReleaseByteArrayElements(env, info_array, (jbyte *) info, JNI_ABORT);
-    }
-    if (out != NULL) {
-        int mode = JNI_ABORT;
-        if (result == 1) {
-            // Copy back changes
-            mode = 0;
-        }
-        (*env)->ReleaseByteArrayElements(env, out_array, (jbyte *) out, mode);
-    }
-    if (result != 1 && out_array != NULL) {
-        // Operation failed: discard the allocated array so the caller receives NULL.
-        (*env)->DeleteLocalRef(env, out_array);
-        out_array = NULL;
-    }
-    return out_array;
+    native_bytes_free(&prk);
+    native_bytes_free(&info);
+    native_bytes_free(&out);
+    return result;
 }
 // JNI Registered Methods End
 
