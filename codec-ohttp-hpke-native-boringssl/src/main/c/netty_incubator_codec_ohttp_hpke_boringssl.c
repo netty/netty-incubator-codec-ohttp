@@ -24,6 +24,7 @@
 
 #include <openssl/hpke.h>
 #include <openssl/aead.h>
+#include <openssl/err.h>
 #include <openssl/hkdf.h>
 #include <openssl/mem.h>
 
@@ -114,6 +115,16 @@ static int native_bytes_load(JNIEnv* env, jbyteArray array, native_bytes* bytes)
     return 1;
 }
 
+// BoringSSL records the reason for every failed call in a thread-local error queue. We never look at it (callers only
+// get told that the call failed), so it would just keep stale entries around for the thread to trip over later, and
+// failed open(...) calls on attacker controlled input would keep filling it. Drop the entries once a call failed.
+static int clear_error_if_failed(int result) {
+    if (result != 1) {
+        ERR_clear_error();
+    }
+    return result;
+}
+
 static jlong netty_incubator_codec_ohttp_hpke_boringssl_EVP_hpke_x25519_hkdf_sha256(JNIEnv* env, jclass clazz) {
     return (jlong) EVP_hpke_x25519_hkdf_sha256();
 }
@@ -165,6 +176,7 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_DEFAULT_TAG_LENG
 static jlong netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_new(JNIEnv* env, jclass clazz) {
     EVP_HPKE_CTX *ctx = EVP_HPKE_CTX_new();
     if (ctx == NULL) {
+        ERR_clear_error();
         return -1;
     }
     return (jlong) ctx;
@@ -197,6 +209,7 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_setup_
     int res = EVP_HPKE_CTX_setup_sender((EVP_HPKE_CTX *) ctx, (uint8_t *) out_enc, &out_enc_len, EVP_HPKE_MAX_ENC_LENGTH,
                                            (const EVP_HPKE_KEM *) kem, (const EVP_HPKE_KDF *) kdf,  (const EVP_HPKE_AEAD *) aead,
                                            peer_public_key.data, peer_public_key.len, info.data, info.len);
+    clear_error_if_failed(res);
     result = to_byte_array(env, res, (const uint8_t *) out_enc, out_enc_len);
 
 cleanup:
@@ -228,6 +241,7 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_setup_
                                            (const EVP_HPKE_KEM *) kem, (const EVP_HPKE_KDF *) kdf,  (const EVP_HPKE_AEAD *) aead,
                                            peer_public_key.data, peer_public_key.len, info.data, info.len,
                                            seed.data, seed.len);
+    clear_error_if_failed(res);
     result = to_byte_array(env, res, (const uint8_t *) out_enc, out_enc_len);
 
 cleanup:
@@ -254,6 +268,7 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_setup_recipi
     }
     result = EVP_HPKE_CTX_setup_recipient((EVP_HPKE_CTX *) ctx, (const EVP_HPKE_KEY *) key, (const EVP_HPKE_KDF *)kdf,
                                                (const EVP_HPKE_AEAD *) aead, enc.data, enc.len, info.data, info.len);
+    clear_error_if_failed(result);
 
 cleanup:
     native_bytes_free(&enc);
@@ -268,6 +283,7 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_open(
 
     int result = EVP_HPKE_CTX_open((EVP_HPKE_CTX *) ctx, (uint8_t *) out, &out_len, (size_t) max_out_len,
                                    (const uint8_t *) in, (size_t) in_len, (const uint8_t *) ad, (size_t) ad_len);
+    clear_error_if_failed(result);
     return result == 1 ? (jint) out_len : -1;
 }
 
@@ -278,6 +294,7 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_seal(
 
     int result = EVP_HPKE_CTX_seal((EVP_HPKE_CTX *) ctx, (uint8_t *) out, &out_len, (size_t) max_out_len,
                                    (const uint8_t *) in, (size_t) in_len, (const uint8_t *) ad, (size_t) ad_len);
+    clear_error_if_failed(result);
 
     return result == 1 ? (jint) out_len : -1;
 }
@@ -298,6 +315,7 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_export
         goto cleanup;
     }
     int res = EVP_HPKE_CTX_export((const EVP_HPKE_CTX *) ctx, out.data, out.len, context.data, context.len);
+    clear_error_if_failed(res);
     result = to_byte_array(env, res, out.data, out.len);
 
 cleanup:
@@ -318,6 +336,7 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_CTX_max_overhead
 static jlong netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_new(JNIEnv* env, jclass clazz) {
     EVP_HPKE_KEY *key = EVP_HPKE_KEY_new();
     if (key == NULL) {
+        ERR_clear_error();
         return -1;
     }
     return (jlong) key;
@@ -332,7 +351,7 @@ static void netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_cleanup(JNIE
 }
 
 static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_generate(JNIEnv* env, jclass clazz, jlong key, jlong kem) {
-    return (jint) EVP_HPKE_KEY_generate((EVP_HPKE_KEY *) key, (const EVP_HPKE_KEM *) kem);
+    return (jint) clear_error_if_failed(EVP_HPKE_KEY_generate((EVP_HPKE_KEY *) key, (const EVP_HPKE_KEM *) kem));
 }
 
 static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_init(JNIEnv* env, jclass clazz, jlong key, jlong kem, jbyteArray priv_key_array) {
@@ -345,6 +364,7 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_init(JNIEnv*
         goto cleanup;
     }
     result = EVP_HPKE_KEY_init((EVP_HPKE_KEY *) key, (const EVP_HPKE_KEM *) kem, priv_key.data, priv_key.len);
+    clear_error_if_failed(result);
 
 cleanup:
     native_bytes_cleanse_and_free(&priv_key);
@@ -356,6 +376,7 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_public
     size_t out_len = 0;
 
     int result = EVP_HPKE_KEY_public_key((const EVP_HPKE_KEY *) key,  (uint8_t *) out, &out_len, EVP_HPKE_MAX_PUBLIC_KEY_LENGTH);
+    clear_error_if_failed(result);
     return to_byte_array(env, result, (const uint8_t *) out, out_len);
 }
 
@@ -364,6 +385,7 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_EVP_HPKE_KEY_privat
     size_t out_len = 0;
 
     int result = EVP_HPKE_KEY_private_key((const EVP_HPKE_KEY *) key, (uint8_t *) out, &out_len, EVP_HPKE_MAX_PRIVATE_KEY_LENGTH);
+    clear_error_if_failed(result);
     jbyteArray array = to_byte_array(env, result, (const uint8_t *) out, out_len);
     OPENSSL_cleanse(out, sizeof(out));
     return array;
@@ -399,6 +421,9 @@ static jlong netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_CTX_new(JNIEnv*
         goto cleanup;
     }
     ctx = EVP_AEAD_CTX_new((const EVP_AEAD *) aead, key.data, key.len, (size_t) tag_len);
+    if (ctx == NULL) {
+        ERR_clear_error();
+    }
 
 cleanup:
     native_bytes_cleanse_and_free(&key);
@@ -425,6 +450,7 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_CTX_seal(JNIEnv*
                                    (const uint8_t *) nonce, (size_t) nonce_len,
                                    (const uint8_t *) in, (size_t) in_len,
                                    (const uint8_t *) ad, (size_t) ad_len);
+    clear_error_if_failed(result);
 
     return result == 1 ? (jint) out_len : -1;
 }
@@ -438,6 +464,7 @@ static jint netty_incubator_codec_ohttp_hpke_boringssl_EVP_AEAD_CTX_open(JNIEnv*
                                    (const uint8_t *) nonce, (size_t) nonce_len,
                                    (const uint8_t *) in, (size_t) in_len,
                                    (const uint8_t *) ad, (size_t) ad_len);
+    clear_error_if_failed(result);
 
     return result == 1 ? (jint) out_len : -1;
 }
@@ -461,6 +488,7 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_HKDF_extract(JNIEnv
         goto cleanup;
     }
     int res = HKDF_extract(out_key, &out_len, (const EVP_MD *) digest, secret.data, secret.len, salt.data, salt.len);
+    clear_error_if_failed(res);
     result = to_byte_array(env, res, (const uint8_t *) out_key, out_len);
 
 cleanup:
@@ -487,6 +515,7 @@ static jbyteArray netty_incubator_codec_ohttp_hpke_boringssl_HKDF_expand(JNIEnv*
         goto cleanup;
     }
     int res = HKDF_expand(out.data, out.len, (const EVP_MD *) digest, prk.data, prk.len, info.data, info.len);
+    clear_error_if_failed(res);
     result = to_byte_array(env, res, out.data, out.len);
 
 cleanup:
