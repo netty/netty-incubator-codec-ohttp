@@ -81,7 +81,7 @@ final class BoringSSLAsymmetricCipherKeyPair implements AsymmetricCipherKeyPair 
     protected void finalize() throws Throwable {
         try {
             if (key != -1) {
-                BoringSSL.EVP_HPKE_KEY_cleanup_and_free(key);
+                BoringSSL.EVP_HPKE_KEY_free_if_valid(key);
             }
         } finally {
             super.finalize();

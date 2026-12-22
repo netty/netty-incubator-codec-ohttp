@@ -87,7 +87,6 @@ final class BoringSSL {
             BoringSSLNativeStaticallyReferencedJniMethods.EVP_aead_chacha20_poly1305();
 
     static native long EVP_HPKE_CTX_new();
-    static native void EVP_HPKE_CTX_cleanup(long ctx);
     static native void EVP_HPKE_CTX_free(long ctx);
 
     // TODO: Do we also need the auth methods ?
@@ -113,7 +112,6 @@ final class BoringSSL {
 
     static native int EVP_HPKE_KEY_generate(long key, long kem);
     static native void EVP_HPKE_KEY_free(long key);
-    static native void EVP_HPKE_KEY_cleanup(long key);
 
     static native int EVP_HPKE_KEY_init(long key, long kem, byte[] priv_key);
     static native byte[] EVP_HPKE_KEY_public_key(long key);
@@ -128,7 +126,6 @@ final class BoringSSL {
     static native int EVP_AEAD_max_overhead(long aead);
 
     static native long EVP_AEAD_CTX_new(long aead, byte[] key, int tag_len);
-    static native void EVP_AEAD_CTX_cleanup(long ctx);
     static native void EVP_AEAD_CTX_free(long ctx);
 
     static native int EVP_AEAD_CTX_seal(
@@ -204,9 +201,8 @@ final class BoringSSL {
         return ctx;
     }
 
-    static void EVP_HPKE_CTX_cleanup_and_free(long ctx) {
+    static void EVP_HPKE_CTX_free_if_valid(long ctx) {
         if (ctx != -1) {
-            BoringSSL.EVP_HPKE_CTX_cleanup(ctx);
             BoringSSL.EVP_HPKE_CTX_free(ctx);
         }
     }
@@ -224,7 +220,7 @@ final class BoringSSL {
         try {
             EVP_HPKE_KEY_init_or_throw(key, kem, privateKeyBytes);
         } catch (Throwable e) {
-            EVP_HPKE_KEY_cleanup_and_free(key);
+            EVP_HPKE_KEY_free_if_valid(key);
             throw e;
         }
         return key;
@@ -240,15 +236,14 @@ final class BoringSSL {
     static long EVP_HPKE_KEY_new_and_generate_or_throw(long kem) {
         long key = EVP_HPKE_KEY_new_or_throw();
         if (EVP_HPKE_KEY_generate(key, kem) != 1) {
-            EVP_HPKE_KEY_cleanup_and_free(key);
+            EVP_HPKE_KEY_free_if_valid(key);
             throw new IllegalStateException("Unable to generate key for KEM: " + kem);
         }
         return key;
     }
 
-    static void EVP_HPKE_KEY_cleanup_and_free(long key) {
+    static void EVP_HPKE_KEY_free_if_valid(long key) {
         if (key != -1) {
-            BoringSSL.EVP_HPKE_KEY_cleanup(key);
             BoringSSL.EVP_HPKE_KEY_free(key);
         }
     }
@@ -261,9 +256,8 @@ final class BoringSSL {
         return ctx;
     }
 
-    static void EVP_AEAD_CTX_cleanup_and_free(long ctx) {
+    static void EVP_AEAD_CTX_free_if_valid(long ctx) {
         if (ctx != -1) {
-            BoringSSL.EVP_AEAD_CTX_cleanup(ctx);
             BoringSSL.EVP_AEAD_CTX_free(ctx);
         }
     }
