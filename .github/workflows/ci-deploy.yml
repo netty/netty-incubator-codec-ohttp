@@ -52,7 +52,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Caching of maven dependencies
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore local Maven repository
+        id: m2-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: ~/.m2/repository
@@ -77,6 +79,16 @@ jobs:
 
       - name: Stage snapshots to local staging directory
         run: docker compose ${{ matrix.docker-compose-run }}
+
+      # Hardening only: save under the key that was computed by the restore step (before the build) so it can
+      # never differ from the key that was looked up, even if the build generates additional pom.xml files.
+      - name: Save local Maven repository
+        if: ${{ steps.m2-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.m2-cache.outputs.cache-primary-key }}
 
       - name: Upload local staging directory
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -111,7 +123,9 @@ jobs:
 
       # Cache .m2/repository
       # Caching of maven dependencies
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore local Maven repository
+        id: m2-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: ~/.m2/repository
@@ -127,6 +141,16 @@ jobs:
 
       - name: Stage snapshots to local staging directory
         run: ./mvnw -B -ntp -Pstage-snapshot clean package org.sonatype.plugins:nexus-staging-maven-plugin:deploy -DaltStagingDirectory=$HOME/local-staging
+
+      # Hardening only: save under the key that was computed by the restore step (before the build) so it can
+      # never differ from the key that was looked up, even if the build generates additional pom.xml files.
+      - name: Save local Maven repository
+        if: ${{ steps.m2-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.m2-cache.outputs.cache-primary-key }}
 
       - name: Upload local staging directory
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -159,7 +183,9 @@ jobs:
             }]
 
       # Caching of maven dependencies
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore local Maven repository
+        id: m2-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: ~/.m2/repository
@@ -199,3 +225,13 @@ jobs:
 
       - name: Deploy local staged artifacts
         run: ./mvnw -B -ntp --file pom.xml -Pstage-snapshot org.sonatype.plugins:nexus-staging-maven-plugin:deploy-staged -DaltStagingDirectory=$HOME/local-staging
+
+      # Hardening only: save under the key that was computed by the restore step (before the build) so it can
+      # never differ from the key that was looked up, even if the build generates additional pom.xml files.
+      - name: Save local Maven repository
+        if: ${{ steps.m2-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.m2-cache.outputs.cache-primary-key }}
