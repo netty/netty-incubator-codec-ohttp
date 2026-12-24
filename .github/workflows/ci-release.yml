@@ -54,7 +54,9 @@ jobs:
           known_hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
 
       # Caching of maven dependencies
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore local Maven repository
+        id: m2-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: ~/.m2/repository
@@ -69,6 +71,16 @@ jobs:
 
       - name: Checkout tag
         run: ./.github/scripts/release_checkout_tag.sh release.properties
+
+      # Hardening only: save under the key that was computed by the restore step (before the build) so it can
+      # never differ from the key that was looked up, even if the build generates additional pom.xml files.
+      - name: Save local Maven repository
+        if: ${{ steps.m2-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.m2-cache.outputs.cache-primary-key }}
 
       - name: Upload workspace
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -122,7 +134,9 @@ jobs:
           known_hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
 
       # Caching of maven dependencies
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore local Maven repository
+        id: m2-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: ~/.m2/repository
@@ -153,6 +167,16 @@ jobs:
           GPG_KEYNAME: ${{ secrets.GPG_KEYNAME }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: docker compose ${{ matrix.docker-compose-run }}
+
+      # Hardening only: save under the key that was computed by the restore step (before the build) so it can
+      # never differ from the key that was looked up, even if the build generates additional pom.xml files.
+      - name: Save local Maven repository
+        if: ${{ steps.m2-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.m2-cache.outputs.cache-primary-key }}
 
       - name: Upload local staging directory
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -227,7 +251,9 @@ jobs:
 
       # Cache .m2/repository
       # Caching of maven dependencies
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore local Maven repository
+        id: m2-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: ~/.m2/repository
@@ -242,6 +268,16 @@ jobs:
       - name: Stage snapshots to local staging directory
         working-directory: ./prepare-release-workspace/
         run: ./mvnw -B -ntp clean package javadoc:jar gpg:sign org.sonatype.central:central-publishing-maven-plugin:publish -DskipTests=true
+
+      # Hardening only: save under the key that was computed by the restore step (before the build) so it can
+      # never differ from the key that was looked up, even if the build generates additional pom.xml files.
+      - name: Save local Maven repository
+        if: ${{ steps.m2-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.m2-cache.outputs.cache-primary-key }}
 
       - name: Upload local staging directory
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

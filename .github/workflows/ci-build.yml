@@ -42,7 +42,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Caching of maven dependencies
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore local Maven repository
+        id: m2-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: ~/.m2/repository
@@ -58,6 +60,16 @@ jobs:
 
       - name: Checking for test failures
         run: ./.github/scripts/check_build_result.sh build.output
+
+      # Hardening only: save under the key that was computed by the restore step (before the build) so it can
+      # never differ from the key that was looked up, even if the build generates additional pom.xml files.
+      - name: Save local Maven repository
+        if: ${{ steps.m2-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.m2-cache.outputs.cache-primary-key }}
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ always() }}
@@ -81,7 +93,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Caching of maven dependencies
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore local Maven repository
+        id: m2-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: ~/.m2/repository
@@ -94,6 +108,16 @@ jobs:
 
       - name: Build project without leak detection
         run: docker compose -f docker/docker-compose.centos-7-cross.yaml run cross-compile-aarch64-build
+
+      # Hardening only: save under the key that was computed by the restore step (before the build) so it can
+      # never differ from the key that was looked up, even if the build generates additional pom.xml files.
+      - name: Save local Maven repository
+        if: ${{ steps.m2-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.m2-cache.outputs.cache-primary-key }}
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ always() }}
